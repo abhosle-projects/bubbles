@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Contrast card roulette</title>
+  <style>
+    :root {
+      --fg: #000;
+      --bg: #fff;
+      --hint-bg: rgba(0,0,0,0.45);
+      --hint-fg: #fff;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: #000;
+    }
+    #card {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: grid;
+      place-items: center;
+      touch-action: pan-y pinch-zoom; /* allow vertical scroll if in a PWA shell */
+      will-change: background;
+      transition: filter 180ms ease;
+    }
+    #hint {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      padding: 8px 12px;
+      font-size: 13px;
+      line-height: 1.2;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      background: var(--hint-bg);
+      color: var(--hint-fg);
+      user-select: none;
+      -webkit-user-select: none;
+      opacity: 0.95;
+    }
+    #lock { display:none; }
+    @media (prefers-color-scheme: dark) {
+      :root { --hint-bg: rgba(255,255,255,0.25); --hint-fg:#000; }
+    }
+      #soundHint {
+      position: fixed;
+      left: 50%;
+      top: 14px;
+      transform: translateX(-50%);
+      padding: 10px 14px;
+      font-size: 14px;
+      line-height: 1.2;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      background: var(--hint-bg);
+      color: var(--hint-fg);
+      user-select: none;
+      -webkit-user-select: none;
+      opacity: 0.98;
+      transition: opacity .2s ease;
+    }
+    #soundHint.hide { opacity: 0; pointer-events: none; }
+</style>
+  <link id="manifestLink" rel="manifest">
+  <link id="appleIcon" rel="apple-touch-icon">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+  <div id="card" aria-label="Contrast card" role="img"></div>
+  <div id="soundHint">Tap once to enable sound</div>
+  <div id="hint">Swipe → to change • Tap or press → • Long‑press to autoplay</div>
+  <button id="lock" aria-hidden="true">unlock</button>
+  <script>
+(() => {
+  // ------- Pattern library (38 total) with red tagging for balanced shuffling -------
+  const B = '#000', W = '#fff', R = '#ff0033';
+  const allPatterns = [
+    // 1–24: black/white core set
+    { bg: `linear-gradient(45deg, ${B} 25%, transparent 25%) 0 0/64px 64px,linear-gradient(-45deg, ${B} 25%, transparent 25%) 0 0/64px 64px,linear-gradient(45deg, transparent 75%, ${B} 75%) 0 0/64px 64px,linear-gradient(-45deg, transparent 75%, ${B} 75%) 0 0/64px 64px,${W}` },
+    { bg: `repeating-linear-gradient(90deg, ${B} 0 56px, ${W} 56px 112px)` },
+    { bg: `repeating-linear-gradient(0deg, ${B} 0 56px, ${W} 56px 112px)` },
+    { bg: `repeating-linear-gradient(90deg, ${B} 0 24px, ${W} 24px 48px)` },
+    { bg: `repeating-radial-gradient(circle at 50% 50%, ${B} 0 28px, ${W} 28px 56px)` },
+    { bg: `repeating-conic-gradient(from 0deg, ${B} 0 15deg, ${W} 15deg 30deg)` },
+    { bg: `repeating-linear-gradient(135deg, ${B} 0 36px, ${W} 36px 72px)` },
+    { bg: `repeating-linear-gradient(45deg, ${B} 0 36px, ${W} 36px 72px)` },
+    { bg: `radial-gradient(${B} 22%, transparent 23%) 0 0/96px 96px,radial-gradient(${B} 22%, transparent 23%) 48px 48px/96px 96px,${W}` },
+    { bg: `linear-gradient(${B}, ${B}) 0 0/12px 100%,linear-gradient(90deg, ${B}, ${B}) 0 0/100% 12px,linear-gradient(${W}, ${W})` },
+    { bg: `repeating-radial-gradient(circle at 50% 50%, ${W} 0 28px, ${B} 28px 56px)` },
+    { bg: `linear-gradient(90deg, ${B} 50%, ${W} 50%)` },
+    { bg: `repeating-linear-gradient(90deg, ${B} 0 40px, ${B} 0 40px),repeating-conic-gradient(${W} 0 30deg, ${B} 30deg 60deg)` },
+    { bg: `linear-gradient(45deg, ${B} 25%, transparent 25%) 0 0/80px 80px,linear-gradient(45deg, transparent 75%, ${B} 75%) 0 0/80px 80px,linear-gradient(45deg, ${W} 0, ${W} 100%)` },
+    { bg: `radial-gradient(circle at 50% 50%, ${B} 0 35vmin, ${W} 36vmin)` },
+    { bg: `repeating-radial-gradient(circle at 50% 50%, ${B} 0 10px, ${W} 10px 20px)` },
+    { bg: `conic-gradient(${B} 0 45deg, ${W} 45deg 90deg, ${B} 90deg 135deg, ${W} 135deg 180deg,${B} 180deg 225deg, ${W} 225deg 270deg, ${B} 270deg 315deg, ${W} 315deg 360deg)` },
+    { bg: `repeating-radial-gradient(circle at 50% 50%, ${B} 0 24px, ${W} 24px 48px, ${R} 48px 60px, ${W} 60px 84px)`, r: true },
+    { bg: `repeating-linear-gradient(0deg, ${B} 0 16px, transparent 16px 32px),repeating-linear-gradient(90deg, ${B} 0 16px, ${W} 16px 32px)` },
+    { bg: `repeating-conic-gradient(${B} 0 10deg, ${W} 10deg 20deg)` },
+    { bg: `linear-gradient(90deg, ${B} 0 50%, transparent 50% 100%) 0 0/20vmin 20vmin,linear-gradient(${B}, ${B})` },
+    { bg: `repeating-linear-gradient(0deg, ${B} 0 14px, ${W} 14px 28px)` },
+    { bg: `repeating-linear-gradient(90deg, ${B} 0 14px, ${W} 14px 28px)` },
+    { bg: `repeating-linear-gradient(135deg, ${B} 0 12px, transparent 12px 24px),repeating-linear-gradient(45deg, ${B} 0 12px, ${W} 12px 24px)` },
+
+    // 25–38: added set (several with red accents) — mark r:true
+    { bg: `repeating-radial-gradient(circle, ${R} 0 24px, ${W} 24px 48px, ${B} 48px 72px)`, r: true },
+    { bg: `repeating-linear-gradient(90deg, ${R} 0 40px, ${W} 40px 80px)`, r: true },
+    { bg: `repeating-linear-gradient(45deg, ${R} 0 28px, ${W} 28px 56px)`, r: true },
+    { bg: `radial-gradient(${R} 22%, transparent 23%) 0 0/96px 96px,radial-gradient(${R} 22%, transparent 23%) 48px 48px/96px 96px,${W}`, r: true },
+    { bg: `linear-gradient(90deg, ${W} 0 45%, ${R} 45% 55%, ${W} 55% 100%)`, r: true },
+    { bg: `radial-gradient(circle at 50% 50%, ${R} 0 30vmin, ${W} 31vmin)`, r: true },
+    { bg: `linear-gradient(45deg, ${R} 25%, transparent 25%) 0 0/72px 72px,linear-gradient(45deg, transparent 75%, ${R} 75%) 0 0/72px 72px,linear-gradient(45deg, ${W} 0, ${W} 100%)`, r: true },
+    { bg: `repeating-linear-gradient(90deg, ${B} 0 40px, ${W} 40px 80px, ${R} 80px 120px)`, r: true },
+    { bg: `conic-gradient(${R} 0 45deg, ${W} 45deg 90deg, ${B} 90deg 135deg, ${W} 135deg 180deg,${R} 180deg 225deg, ${W} 225deg 270deg, ${B} 270deg 315deg, ${W} 315deg 360deg)`, r: true },
+    { bg: `repeating-conic-gradient(from 0deg, ${R} 0 12deg, ${W} 12deg 24deg)`, r: true },
+    { bg: `linear-gradient(${R}, ${R}) 0 0/12px 100%,linear-gradient(90deg, ${R}, ${R}) 0 0/100% 12px,linear-gradient(${W}, ${W})`, r: true },
+    { bg: `radial-gradient(circle at 50% 50%, ${R} 0 35vmin, ${B} 36vmin)`, r: true },
+    { bg: `repeating-linear-gradient(135deg, ${R} 0 18px, ${B} 18px 36px)`, r: true },
+  ];
+
+  // Build a deck with reds evenly interspersed among B/W patterns
+  function shuffle(a){ for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+  function buildDeck(src){
+    const reds = shuffle(src.filter(p => p.r));
+    const bws  = shuffle(src.filter(p => !p.r));
+    const total = src.length;
+    const deck = new Array(total);
+    if (reds.length){
+      const step = Math.max(2, Math.floor(total / reds.length));
+      let pos = Math.floor(Math.random() * step);
+      for (const item of reds){
+        let place = pos % total, tries = 0;
+        while (deck[place] && tries < total){ place = (place + 1) % total; tries++; }
+        deck[place] = item;
+        pos += step;
+      }
+    }
+    let bi = 0;
+    for (let i=0;i<total;i++){ if (!deck[i]) deck[i] = bws[bi++]; }
+    return deck;
+  }
+
+  let deck = buildDeck(allPatterns);
+
+  const card = document.getElementById('card');
+  const hint = document.getElementById('hint');
+  const soundHint = document.getElementById('soundHint');
+  const baseHintText = hint ? hint.textContent : '';
+
+  let idx = 0;
+  function render(i) {
+    const p = deck[i % deck.length];
+    card.style.background = p.bg;
+    card.style.backgroundSize = p.size || '';
+    card.style.filter = 'brightness(1.02)';
+    requestAnimationFrame(() => setTimeout(() => card.style.filter = 'brightness(1)', 120));
+  }
+
+  function next() { idx = (idx + 1) % deck.length; render(idx); blip(640); }
+  function prev() { idx = (idx - 1 + deck.length) % deck.length; render(idx); blip(480); }
+
+  function showBlink(msg){
+    if (!hint) return;
+    const old = hint.textContent;
+    hint.textContent = msg;
+    hint.style.opacity = '1';
+    setTimeout(()=>{ hint.textContent = baseHintText || old; hint.style.opacity = '0.75'; }, 900);
+  }
+
+  function confirmChime(){ playBeep(1040, 0.12); setTimeout(()=>playBeep(880, 0.12), 140); }
+
+  function reshuffleDeck(preserveCurrent=true){
+    const current = deck[idx];
+    deck = buildDeck(allPatterns);
+    if (preserveCurrent){
+      const j = deck.indexOf(current);
+      if (j > 0){
+        // rotate so current stays at index 0 to avoid visual jump
+        const head = deck.splice(0, j);
+        deck = deck.concat(head);
+        idx = 0;
+        render(idx);
+      }
+    } else {
+      idx = 0; render(idx);
+    }
+    showBlink('Shuffled');
+    confirmChime();
+  }
+
+  // Swipe/tap handling
+  let startX = null, startY = null, startedAt = 0;
+  card.addEventListener('touchstart', (e) => {
+    // Three-finger tap => reshuffle (quick gesture)
+    if (e.touches && e.touches.length >= 3){
+      e.preventDefault(); // prevent conflict with swipe recognizer
+      reshuffleDeck(true);
+      return;
+    }
+    if (e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    startedAt = performance.now();
+  }, {passive: false});
+
+  card.addEventListener('touchend', (e) => {
+    if (startX === null) return;
+    const dx = (e.changedTouches[0]?.clientX ?? startX) - startX;
+    const dy = (e.changedTouches[0]?.clientY ?? startY) - startY;
+    const dt = performance.now() - startedAt;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { if (dx > 0) next(); else prev(); }
+    else if (dt < 200 && Math.abs(dx) < 10 && Math.abs(dy) < 10) { next(); }
+    startX = startY = null;
+  }, {passive: true});
+
+  window.addEventListener('keydown', (e) => { if (e.key === 'r' || (e.ctrlKey && e.key.toLowerCase()==='r')) { e.preventDefault(); reshuffleDeck(true); } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') next(); else if (e.key === 'ArrowLeft') prev(); });
+  card.addEventListener('click', () => next());
+
+  // Robust Web Audio
+  let ctx, audioUnlocked = false;
+  function ensureAudioAndTest() {
+    try { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); if (!audioUnlocked) { playBeep(880, 0.18); audioUnlocked = true; if (soundHint) soundHint.classList.add('hide'); } } catch(e){ console.warn('Audio unavailable:', e);} }
+  function playBeep(freq = 640, dur = 0.18) {
+    if (!ctx) return; const o = ctx.createOscillator(); const g = ctx.createGain(); o.type='triangle'; o.frequency.setValueAtTime(freq, ctx.currentTime); o.frequency.exponentialRampToValueAtTime(freq*0.75, ctx.currentTime+dur); g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime+0.015); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+dur); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime+dur+0.01); }
+  function blip(freq = 640) { ensureAudioAndTest(); playBeep(freq, 0.18); }
+
+  ['touchstart','mousedown','pointerdown','keydown','click'].forEach(evt => { window.addEventListener(evt, () => { hint && (hint.style.opacity='0.75'); }, { once: true, passive: true }); });
+
+  // PWA manifest + icons (same as before)
+  (function setupPWA(){
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="black"/><circle cx="256" cy="256" r="200" fill="white"/><circle cx="256" cy="256" r="120" fill="${R}"/><circle cx="256" cy="256" r="60" fill="white"/></svg>`;
+    const iconData = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    const manifest = { name:'Contrast card roulette', short_name:'Contrast Cards', start_url:'.', scope:'.', display:'standalone', background_color:'#000000', theme_color:'#000000', orientation:'portrait', icons:[{src:iconData, sizes:'any', type:'image/svg+xml', purpose:'any maskable'}] };
+    const link = document.getElementById('manifestLink'); if (link){ const blob = new Blob([JSON.stringify(manifest)], {type:'application/manifest+json'}); link.setAttribute('href', URL.createObjectURL(blob)); }
+    const apple = document.getElementById('appleIcon'); if (apple) apple.setAttribute('href', iconData);
+  })();
+
+  // Service Worker
+  (function setupSW(){
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      const swCode = `let ROOT='/' ;self.addEventListener('install',e=>{e.waitUntil(caches.open('ccr-v1').then(c=>c.addAll([])));self.skipWaiting();});self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim());});self.addEventListener('message',e=>{const d=e.data||{};if(d.type==='CACHE_URLS'&&Array.isArray(d.urls)){ROOT=d.urls[0]||ROOT;e.waitUntil(caches.open('ccr-v1').then(c=>c.addAll(d.urls)));}});self.addEventListener('fetch',e=>{const r=e.request;if(r.mode==='navigate'){e.respondWith(fetch(r).catch(()=>caches.match(r).then(m=>m||caches.match(ROOT))));return;}e.respondWith(fetch(r).then(resp=>{const copy=resp.clone();caches.open('ccr-v1').then(c=>c.put(r,copy));return resp;}).catch(()=>caches.match(r)));});`;
+      try { const blob = new Blob([swCode], {type:'text/javascript'}); const swUrl = URL.createObjectURL(blob); navigator.serviceWorker.register(swUrl, {scope:'./'}).then(reg => navigator.serviceWorker.ready.then(()=>{const active=reg.active||navigator.serviceWorker.controller;const root=location.href.split('#')[0]; if (active) active.postMessage({type:'CACHE_URLS', urls:[root]});})).catch(err=>console.warn('SW register failed:', err)); } catch(e){ console.warn('SW unsupported in this context:', e); }
+    }
+  })();
+
+  // Wake Lock
+  let wakeLock=null; async function requestWakeLock(){ try{ if('wakeLock' in navigator){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', ()=>{}); } } catch(e){ console.warn('Wake Lock error', e);} }
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && wakeLock && wakeLock.released) requestWakeLock(); });
+  window.addEventListener('orientationchange', ()=>{ if (wakeLock && wakeLock.released) requestWakeLock(); });
+  ['touchstart','mousedown','pointerdown','keydown','click'].forEach(evt => { window.addEventListener(evt, () => { ensureAudioAndTest(); requestWakeLock(); }, { once: true, passive: true }); });
+
+  // Prevent accidental pull-to-refresh during horizontal gestures
+  window.addEventListener('touchmove', (e) => { if (startX!==null && Math.abs((e.touches[0].clientX-startX)) > Math.abs((e.touches[0].clientY-startY))) { e.preventDefault(); } }, { passive: false });
+
+  // Initial render
+  render(idx);
+
+  // Long-press autoplay
+  let pressTimer; card.addEventListener('pointerdown', () => { clearInterval(pressTimer); pressTimer = setInterval(next, 2000); });
+  window.addEventListener('pointerup', () => clearInterval(pressTimer));
+  window.addEventListener('pointercancel', () => clearInterval(pressTimer));
+})();
+</script>
+</body>
+</html>
